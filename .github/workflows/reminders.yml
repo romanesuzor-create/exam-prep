@@ -1,0 +1,26 @@
+name: Study reminders
+on:
+  schedule:
+    - cron: "45 16 * * 1-5"   # 17:45 Paris, weekdays: today's tasks + exam countdown
+    - cron: "45 7 * * 0,6"    # 8:45 Paris, weekends: today's tasks + exam countdown
+    - cron: "0 6 * * *"       # 7:00 Paris: only sends something on exam days
+  workflow_dispatch:          # "Run workflow" button: sends a test notification
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pywebpush==2.5.0
+      - name: Send
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          PUSH_SUBSCRIPTIONS: ${{ secrets.PUSH_SUBSCRIPTIONS }}
+          VAPID_SUB: https://${{ github.repository_owner }}.github.io
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then MODE=test
+          elif [ "${{ github.event.schedule }}" = "0 6 * * *" ]; then MODE=morning
+          else MODE=daily; fi
+          python reminders/send.py $MODE
