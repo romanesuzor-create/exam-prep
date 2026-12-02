@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Final Exam Prep</title>
+<meta name="theme-color" content="#3b5bdb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Exam Prep">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app/style.css">
+<link rel="stylesheet" href="vendor/katex.css">
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/katex.min.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/schedule.js"></script>
+<script src="data/content.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<noscript>Please enable JavaScript to use the study dashboard.</noscript>
+<script src="app/app.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window.self) {
+  try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+}
+</script>
+</body>
+</html>
