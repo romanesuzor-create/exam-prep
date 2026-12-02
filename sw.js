@@ -1,6 +1,6 @@
 /* Offline cache: the app works without internet once opened once. Bump VERSION after each rebuild. */
-const VERSION = 'fep-1796222472';
-const FILES = ['./', './index.html', './app/app.js', './app/style.css', './data/meta.js', './data/schedule.js', './data/content.js',
+const VERSION = 'fep-1796225907';
+const FILES = ['./', './index.html', './app/app.js', './app/style.css', './data/meta.js', './data/schedule.js', './data/content.js', './data/grades.js',
   './vendor/katex.css', './vendor/katex.min.js', './vendor/marked.min.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
