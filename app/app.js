@@ -24,7 +24,7 @@ const fmtDate = (iso, o) => new Date(iso + 'T12:00').toLocaleDateString('en-GB',
 const nowStamp = () => new Date().toISOString();
 
 /* ---------------- state ---------------- */
-function blank() { return {tasks:{}, daysDone:{}, moved:{}, ch:{}, mocks:{}, mistakes:{}, fc:{}, created: nowStamp()}; }
+function blank() { return {tasks:{}, daysDone:{}, moved:{}, ch:{}, mocks:{}, mistakes:{}, fc:{}, grades:{}, created: nowStamp()}; }
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { S = blank(); }
 for (const k of Object.keys(blank())) if (S[k] == null) S[k] = blank()[k];
@@ -141,7 +141,7 @@ function md(src) {
 
 /* ---------------- shell ---------------- */
 function nav(active) {
-  const L = [['#/', 'Dashboard', 'dash'], ['#/calendar', 'Calendar', 'cal'], ['#/courses', 'Courses', 'courses'], ['#/exams', 'Exams', 'exams'],
+  const L = [['#/', 'Dashboard', 'dash'], ['#/calendar', 'Calendar', 'cal'], ['#/courses', 'Courses', 'courses'], ['#/exams', 'Exams', 'exams'], ['#/grades', 'Grades', 'grades'],
              ['#/progress', 'Weekly progress', 'prog'], ['#/mistakes', 'Mistake log', 'mist'], ['#/library', 'Documents', 'lib'], ['#/backup', 'Reminders', 'bak']];
   return `<div class="top"><div class="in"><span class="brand">🎓 Final Exam Prep</span><nav class="nav row">${L.map(([h, t, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${t}</a>`).join('')}</nav></div></div>`;
 }
@@ -224,6 +224,7 @@ function vDashboard() {
     <div class="card"><div class="row between"><div class="small muted" style="font-weight:600">TODAY — ${fmtDate(showDate, {weekday:'long', day:'numeric', month:'long'})}</div><a class="small" href="#/day/${showDate}">open day →</a></div>
       <div id="today">${dayPanelCompact(showDate)}</div></div>
   </div>
+  ${gradesCard()}
   ${eventsCard()}
   ${missed.length ? `<div class="flag bad" style="margin-top:14px"><b>You are behind on ${missed.length} task(s) (${missed.reduce((a, t) => a + t.hours, 0)} h).</b> ${attention.map(x => esc(x.c.short) + ' ' + x.s.missed + ' h').join(' · ')} — <a href="#/progress">reschedule them within your daily limits →</a></div>` : ''}
   <h2>My courses</h2>
@@ -735,6 +736,112 @@ function vBackup() {
   document.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { try { localStorage.setItem('fep_theme', b.dataset.th); } catch (e) {} applyTheme(); });
   $('#reset').onclick = () => ask('Erase ALL progress? Export a backup first.', {ok: 'Erase'}).then(ok => ok && ask('Really erase everything? This cannot be undone.', {ok: 'Erase everything'})).then(ok => { if (ok) { S = blank(); save(); toast('Progress erased'); } });
 }
+/* ---------------- grades: what I need to pass (data/grades.js + grades typed in the app) ---------------- */
+const GR = window.GRADES || {units: [], passUnit: 50, passCourse: 35};
+const gVal = it => (S.grades && Object.prototype.hasOwnProperty.call(S.grades, it.id)) ? S.grades[it.id] : (it.g ?? null);
+const r1 = x => Math.round(x * 10) / 10;
+function courseState(c) {
+  const td = todayISO();
+  const done = c.items.filter(it => gVal(it) != null), rest = c.items.filter(it => gVal(it) == null);
+  const wg = done.reduce((a, it) => a + it.w, 0), wr = rest.reduce((a, it) => a + it.w, 0) / 100;
+  const pts = done.reduce((a, it) => a + it.w * gVal(it), 0) / 100;
+  const avg = wg ? pts * 100 / wg : null;
+  const x35 = wr ? (GR.passCourse - pts) / wr : null;
+  return {c, done, rest, wr, pts, avg, x35, pending: rest.filter(it => it.date && it.date < td), unknown: c.items.some(it => it.unknown)};
+}
+function unitState(u, target) {
+  const cs = u.courses.map(courseState);
+  const E = cs.reduce((a, s) => a + s.c.ects, 0);
+  const graded = cs.filter(s => s.avg != null);
+  const now = graded.length ? graded.reduce((a, s) => a + s.c.ects * s.avg, 0) / graded.reduce((a, s) => a + s.c.ects, 0) : null;
+  // uniform grade x on every remaining assessment so that the unit average reaches the target,
+  // with every course kept at >= the course minimum (courses that need more are fixed at their minimum first)
+  const fixed = new Set(); let x = null;
+  for (let k = 0; k < 10; k++) {
+    const free = cs.filter(s => s.wr > 0 && !fixed.has(s));
+    let need = target * E - cs.reduce((a, s) => a + s.c.ects * s.pts, 0);
+    cs.filter(s => fixed.has(s)).forEach(s => { need -= s.c.ects * s.wr * s.x35; });
+    const den = free.reduce((a, s) => a + s.c.ects * s.wr, 0);
+    x = den ? need / den : null;
+    const bump = free.filter(s => x != null && s.x35 > x);
+    if (!bump.length) break;
+    bump.forEach(s => fixed.add(s));
+  }
+  cs.forEach(s => { s.need = s.wr ? (fixed.has(s) ? s.x35 : Math.max(x ?? -Infinity, s.x35)) : null; });
+  const final = cs.every(s => !s.wr) ? cs.reduce((a, s) => a + s.c.ects * s.pts, 0) / E : null;
+  return {u, cs, E, now, x, final};
+}
+function needLabel(n) {
+  if (n == null) return '<span class="muted">—</span>';
+  if (n <= 0) return '<span class="pill good">secured</span>';
+  if (n > 100) return '<span class="pill bad">not reachable</span>';
+  return `<b>${Math.ceil(n * 10) / 10}%</b>`;
+}
+function focusList(target) {
+  const out = [];
+  GR.units.forEach(u => unitState(u, target).cs.forEach(s => {
+    if (!s.wr) return;
+    const perf = s.avg ?? 50, gap = s.need - perf, stakes = s.c.ects * s.wr;
+    out.push({s, u, perf, gap, score: gap + 3 * stakes});
+  }));
+  return out.sort((a, b) => b.score - a.score);
+}
+const focusLevel = f => f.s.need > 100 || f.score > 8 ? ['bad', 'High priority'] : f.score > 2 ? ['warn', 'Medium'] : ['good', 'On track'];
+function focusWhy(f) {
+  const n = Math.max(0, Math.ceil(f.s.need * 10) / 10), rem = Math.round(f.s.wr * 100);
+  const so = f.s.avg != null ? `you average ${r1(f.s.avg)}% so far` : 'no grade yet';
+  return `${so}; you need ${n}% on the remaining ${rem}% of the grade (${f.s.c.ects} ECTS)${f.s.unknown ? ' — breakdown not entered yet' : ''}`;
+}
+function upcoming(target) {
+  const td = todayISO(), rows = [];
+  GR.units.forEach(u => unitState(u, target).cs.forEach(s => s.rest.forEach(it => rows.push({it, s, u, past: it.date && it.date < td}))));
+  return rows.sort((a, b) => (a.it.date || '9').localeCompare(b.it.date || '9'));
+}
+function gradesGoal() { return (S.gradeGoal || GR.passUnit); }
+function gradesCard() {
+  if (!GR.units.length) return '';
+  const T = gradesGoal(), up = upcoming(T).filter(r => !r.past).slice(0, 4), foc = focusList(T).slice(0, 3);
+  return `<div class="card" style="margin-top:14px"><div class="row between"><div class="small muted" style="font-weight:600">GRADES — WHAT I NEED (goal ${T}% per unit)</div><a class="small" href="#/grades">all grades →</a></div>
+    <div class="grid g2" style="margin-top:8px"><div><div class="small"><b>Next exams</b></div>${up.map(r => `<div class="small row between" style="padding:3px 0"><span>${r.it.date ? fmtDate(r.it.date, {day: 'numeric', month: 'short'}) : 'date TBC'} · ${esc(r.s.c.name)} <span class="muted">${esc(r.it.name)}</span></span>${needLabel(r.s.need)}</div>`).join('')}</div>
+    <div><div class="small"><b>Focus first</b></div>${foc.map(f => { const [k, l] = focusLevel(f); return `<div class="small row" style="padding:3px 0;gap:6px"><span class="pill ${k}">${l}</span>${f.s.c.app ? `<a href="#/course/${f.s.c.app}/s/exercises">${esc(f.s.c.name)}</a>` : esc(f.s.c.name)}</div>`; }).join('')}</div></div></div>`;
+}
+function vGrades() {
+  const T = gradesGoal(), U = GR.units.map(u => unitState(u, T)), td = todayISO();
+  const status = us => { if (us.final != null) return us.final >= T ? ['good', 'Passed'] : ['bad', 'Below goal'];
+    if (us.cs.some(s => s.need > 100) || us.x > 100) return ['bad', 'Not reachable'];
+    if (us.x <= 0) return ['good', 'Secured'];
+    return us.x > 60 ? ['bad', 'At risk'] : us.x > 45 ? ['warn', 'Needs work'] : ['good', 'On track']; };
+  const ups = upcoming(T), pend = ups.filter(r => r.past), next = ups.filter(r => !r.past);
+  const html = `<h1>My grades</h1>
+    <p class="muted small">To pass: <b>each unit ≥ ${GR.passUnit}%</b> (ECTS-weighted average of its courses) and <b>each course ≥ ${GR.passCourse}%</b>. "Need" = the grade to get on <b>every remaining exam</b> of that course to reach the goal. Type a new grade in the boxes below as soon as you get it: everything recalculates.</p>
+    <div class="row"><span class="small"><b>Goal per unit:</b></span>${[50, 60, 70].map(g => `<button class="${g === T ? 'primary' : ''}" data-goal="${g}">${g === 50 ? '50% (pass)' : g + '%'}</button>`).join('')}</div>
+    <div class="grid g4" style="margin-top:14px">${U.map(us => { const [k, l] = status(us); return `<div class="card"><div class="row between"><b>${esc(us.u.name)}</b><span class="pill ${k}">${l}</span></div>
+      <div class="kpi" style="margin-top:6px">${us.now != null ? r1(us.now) + '%' : '—'}<small>now</small></div>
+      <div class="small">Need on remaining exams: ${needLabel(us.x)}</div><div class="tiny muted">${us.E} ECTS</div></div>`; }).join('')}</div>
+    ${pend.length ? `<div class="flag info"><b>Results awaited:</b> ${pend.map(r => `${esc(r.s.c.name)} — ${esc(r.it.name)} (${fmtDate(r.it.date, {day: 'numeric', month: 'short'})})`).join('; ')}. Enter them below when you get them.</div>` : ''}
+    <h2>Next exams — the grade I need</h2>
+    <div class="card scroll-x"><table class="tbl"><tr><th>Date</th><th>Course</th><th>Exam</th><th>Weight</th><th>Need</th></tr>
+      ${next.map(r => `<tr><td>${r.it.date ? fmtDate(r.it.date, {weekday: 'short', day: 'numeric', month: 'short'}) : 'TBC'}</td><td>${esc(r.s.c.name)}</td><td class="small">${esc(r.it.name)}${r.it.unknown ? ' <span class="pill warn">details?</span>' : ''}</td><td>${r.it.w}%</td><td>${needLabel(r.s.need)}</td></tr>`).join('')}</table></div>
+    <h2>Where to put more time</h2>
+    <p class="small muted">Ranked by how much better you must do than your current average, and by how much of the grade is still open. Start each study session with the top courses; use the extra exercises and mocks.</p>
+    <div class="card">${focusList(T).map((f, i) => { const [k, l] = focusLevel(f); return `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="min-width:0;flex:1"><div><b>${i + 1}. ${esc(f.s.c.name)}</b> <span class="pill ${k}">${l}</span></div><div class="small muted">${focusWhy(f)}</div></div>
+      ${f.s.c.app ? `<div class="row"><a class="btnlink" href="#/course/${f.s.c.app}/s/exercises">Exercises</a><a class="btnlink" href="#/course/${f.s.c.app}/s/mocks">Mocks</a></div>` : ''}</div>`; }).join('')}</div>
+    <h2>All grades</h2>
+    ${U.map(us => `<div class="card" style="margin-bottom:12px"><div class="row between"><h3 style="margin:0">${esc(us.u.name)}</h3><span class="small">now <b>${us.now != null ? r1(us.now) + '%' : '—'}</b> · goal ${T}%</span></div>
+      ${us.cs.map(s => `<div style="margin-top:12px"><div class="row between"><b class="small">${esc(s.c.name)} <span class="muted">(${s.c.ects} ECTS)</span></b><span class="small">avg ${s.avg != null ? r1(s.avg) + '%' : '—'} · need ${needLabel(s.need)}</span></div>
+        <div class="scroll-x"><table class="tbl small">${s.c.items.map(it => { const v = gVal(it); return `<tr><td>${esc(it.name)}${it.unknown ? ' <span class="pill warn">details?</span>' : ''}</td><td class="muted">${it.date ? fmtDate(it.date, {day: 'numeric', month: 'short'}) : '—'}</td><td>${it.w}%</td>
+          <td><input type="number" inputmode="decimal" min="0" max="100" step="0.1" style="width:80px" data-grade="${it.id}" value="${v ?? ''}" placeholder="${it.date && it.date < td ? 'awaited' : '—'}"> %</td></tr>`; }).join('')}</table></div></div>`).join('')}</div>`).join('')}
+    <p class="small muted">Grades you type are saved on this device (and in Backup). Courses marked <span class="pill warn">details?</span> assume one final worth 100% until the real breakdown is added. <button id="grReset">Reset to the school values</button></p>`;
+  const y = window.scrollY; page('grades', html); if (vGrades._keep) window.scrollTo(0, y); vGrades._keep = false;
+  document.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { S.gradeGoal = +b.dataset.goal; save(); vGrades._keep = true; vGrades(); });
+  document.querySelectorAll('[data-grade]').forEach(inp => inp.onchange = () => {
+    const v = inp.value.trim(); S.grades = S.grades || {};
+    if (v === '') S.grades[inp.dataset.grade] = null; else { const n = Math.max(0, Math.min(100, +v)); if (isNaN(n)) return; S.grades[inp.dataset.grade] = n; }
+    save(); toast('Grade saved — recalculated'); vGrades._keep = true; vGrades();
+  });
+  $('#grReset').onclick = () => ask('Remove the grades you typed and go back to the values from the school page?', {ok: 'Reset'}).then(ok => { if (ok) { S.grades = {}; save(); vGrades(); } });
+}
+
 /* ---------------- push reminders (sent by the GitHub scheduled task, see reminders/send.py) ---------------- */
 const VAPID_PUBLIC = 'BAZrDoDjPo6RshcT3KmmnalsN491caAoHcx6QfgHvGnh2hT10SPCdVTgQwPD6pUODy7idFMFkFJANidfbTbIDVA';
 function pushInfo() {
@@ -798,6 +905,7 @@ function route() {
   if (a === 'mistakes') return vMistakes(b);
   if (a === 'library') return vLibrary();
   if (a === 'backup') return vBackup();
+  if (a === 'grades') return vGrades();
   if (a === 'quiz') return vQuiz(b, +c, d === 'practice');
   if (a === 'course') {
     if (c === 'ch') return vChapter(b, +d, e);
