@@ -44,13 +44,12 @@ window.GRADES = {
     ]},
     {id: 'humanities', name: 'Humanities', courses: [
       {id: 'career', name: 'Career Workshop I', ects: 1, app: 'career', items: [
-        {id: 'car_f', name: 'Assessment(s) — details not entered yet', date: null, w: 100, unknown: true}]},
-      {id: 'lang', name: 'Foreign Languages I', ects: 1, app: null, items: [
-        {id: 'lang_f', name: 'Assessment(s) — details not entered yet', date: null, w: 100, unknown: true}]},
+        {id: 'car_a1', name: 'Assessment 1 · Project', date: null, w: 30},
+        {id: 'car_f2', name: 'Final · Written exam', date: '2027-01-15', w: 70}]},
       {id: 'geopolitics', name: 'Geopolitics I', ects: 1, app: 'geopolitics', items: [
-        {id: 'geo_f', name: 'Individual oral (7 min)', date: null, w: 100}]},
+        {id: 'geo_f', name: 'Final · Oral exam (7 min)', date: '2027-01-15', w: 100}]},
       {id: 'philosophy', name: 'Philosophy I — The Examined Life', ects: 1, app: 'philosophy', items: [
-        {id: 'phi_f', name: 'Assessment(s) — details not entered yet', date: '2027-01-11', w: 100, unknown: true}]},
+        {id: 'phi_f2', name: 'Final · Written exam', date: '2027-01-11', w: 100}]},
     ]},
     {id: 'maths', name: 'Mathematics', courses: [
       {id: 'linalg', name: 'Linear Algebra I', ects: 3, app: 'linalg', items: [
@@ -63,7 +62,8 @@ window.GRADES = {
         {id: 'fd_a2', name: 'Assessment 2 · Written exam', date: '2026-10-19', w: 25, g: 48},
         {id: 'fd_f', name: 'Final · Written exam', date: '2027-01-11', w: 50}]},
       {id: 'descstats', name: 'Descriptive Statistics & Data Reasoning', ects: 2, app: 'descstats', items: [
-        {id: 'ds_f', name: 'Assessment(s) — details not entered yet', date: '2027-01-11', w: 100, unknown: true}]},
+        {id: 'ds_a1', name: 'Assessment 1 · Written exam', date: '2026-12-14', w: 40},
+        {id: 'ds_f2', name: 'Final · Written exam', date: '2027-01-11', w: 60}]},
     ]},
   ],
 };
