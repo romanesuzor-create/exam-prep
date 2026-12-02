@@ -25,7 +25,7 @@
 <noscript>Please enable JavaScript to use the study dashboard.</noscript>
 <script src="app/app.js"></script>
 <script>
-if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window.self) {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && window.top === window.self) {
   try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
 }
 </script>

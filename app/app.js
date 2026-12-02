@@ -4,6 +4,18 @@
 'use strict';
 const META = window.META, SCHED = window.SCHEDULE, CONTENT = window.CONTENT || {};
 const COURSES = META.courses, CBY = Object.fromEntries(COURSES.map(c => [c.id, c]));
+CBY.other = {id: 'other', short: 'BDD', name: 'BDD presentation', color: '#64748b', chapters: [], exam: null};
+const EVENTS = (META.events || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+const eventsOn = d => EVENTS.filter(e => e.date === d);
+function eventsCard() {
+  const td = todayISO(), up = EVENTS.filter(e => e.date >= td);
+  if (!up.length) return '';
+  return `<div class="card" style="margin-top:14px"><div class="small muted" style="font-weight:600">COMING UP BEFORE THE FINALS</div>
+    <div class="evlist">${up.map(e => { const n = Math.round((new Date(e.date + 'T12:00') - new Date(td + 'T12:00')) / 864e5);
+      return `<div class="ev"><span class="pill ${n <= 1 ? 'bad' : n <= 3 ? 'warn' : 'acc'}">${n === 0 ? 'TODAY' : n === 1 ? 'TOMORROW' : 'in ' + n + ' days'}</span>
+        <span class="dot" style="background:${CBY[e.course] ? CBY[e.course].color : '#64748b'}"></span><b>${esc(e.label)}</b>
+        <span class="small muted">${fmtDate(e.date, {weekday: 'long', day: 'numeric', month: 'long'})}</span></div>`; }).join('')}</div></div>`;
+}
 const KEY = 'fep_state_v1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -130,7 +142,7 @@ function md(src) {
 /* ---------------- shell ---------------- */
 function nav(active) {
   const L = [['#/', 'Dashboard', 'dash'], ['#/calendar', 'Calendar', 'cal'], ['#/courses', 'Courses', 'courses'], ['#/exams', 'Exams', 'exams'],
-             ['#/progress', 'Weekly progress', 'prog'], ['#/mistakes', 'Mistake log', 'mist'], ['#/library', 'Documents', 'lib'], ['#/backup', 'Backup', 'bak']];
+             ['#/progress', 'Weekly progress', 'prog'], ['#/mistakes', 'Mistake log', 'mist'], ['#/library', 'Documents', 'lib'], ['#/backup', 'Reminders', 'bak']];
   return `<div class="top"><div class="in"><span class="brand">🎓 Final Exam Prep</span><nav class="nav row">${L.map(([h, t, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${t}</a>`).join('')}</nav></div></div>`;
 }
 function page(active, html) { (document.getElementById('root') || document.body).innerHTML = nav(active) + '<main>' + html + '</main>'; window.scrollTo(0, 0); }
@@ -178,6 +190,7 @@ function dayPanel(date, rerender) {
       <div class="small muted">Planned ${h} h (max ${DAYCAP[date] ?? '—'} h) · Done ${dh} h · ${ts.length ? Math.round(ts.filter(isDone).length / ts.length * 100) : 0}% of tasks · Courses: ${courses.join(', ') || '—'}</div></div>
       ${S.daysDone[date] ? `<span class="pill good">✓ Day completed ${new Date(S.daysDone[date]).toLocaleDateString('en-GB')}</span>` : ''}</div>
     ${ex.map(e => `<div class="flag bad"><b>EXAM:</b> ${esc(e.c.name)} at ${e.c.exam.slice(11)}</div>`).join('')}
+    ${eventsOn(date).map(e => `<div class="flag warn"><b>ASSESSMENT:</b> ${esc(e.label)}</div>`).join('')}
     <div class="bar good" style="margin:10px 0"><i style="width:${h ? dh / h * 100 : 0}%"></i></div>
     ${ts.length ? ts.map(t => taskRow(t)).join('') : '<p class="muted">No study tasks planned for this day.</p>'}
     ${ts.length ? `<div class="row" style="margin-top:12px"><button class="primary big" id="dayDone" ${all && !S.daysDone[date] ? '' : 'disabled'}>MARK TODAY'S REVISION AS COMPLETED</button>
@@ -211,6 +224,7 @@ function vDashboard() {
     <div class="card"><div class="row between"><div class="small muted" style="font-weight:600">TODAY — ${fmtDate(showDate, {weekday:'long', day:'numeric', month:'long'})}</div><a class="small" href="#/day/${showDate}">open day →</a></div>
       <div id="today">${dayPanelCompact(showDate)}</div></div>
   </div>
+  ${eventsCard()}
   ${missed.length ? `<div class="flag bad" style="margin-top:14px"><b>You are behind on ${missed.length} task(s) (${missed.reduce((a, t) => a + t.hours, 0)} h).</b> ${attention.map(x => esc(x.c.short) + ' ' + x.s.missed + ' h').join(' · ')} — <a href="#/progress">reschedule them within your daily limits →</a></div>` : ''}
   <h2>My courses</h2>
   ${groupedCards()}
@@ -270,10 +284,11 @@ function calendarHTML(sel) {
       const ts = tasksOn(iso); const hrs = ts.reduce((a, t) => a + t.hours, 0);
       const cs = [...new Set(ts.map(t => t.course))];
       const done = ts.length && ts.every(isDone), part = ts.some(isDone), late = ts.length && !done && iso < td;
-      h += `<div class="d ${iso === td ? 'today' : ''} ${iso === calSel ? 'sel' : ''} ${exDays[iso] ? 'exam' : ''}" data-day="${iso}">
+      h += `<div class="d ${iso === td ? 'today' : ''} ${iso === calSel ? 'sel' : ''} ${exDays[iso] ? 'exam' : ''} ${eventsOn(iso).length ? 'event' : ''}" data-day="${iso}">
         <span class="n">${d}</span>${hrs ? `<span class="h">${hrs}h</span>` : ''}
         <div class="dots">${cs.map(c => `<span class="dot" title="${esc(CBY[c].short)}" style="background:${CBY[c].color}"></span>`).join('')}</div>
         ${exDays[iso] ? `<div class="ex">EXAM: ${exDays[iso].join(', ')}</div>` : ''}
+        ${eventsOn(iso).length ? `<div class="ex evx">${eventsOn(iso).map(e => esc(e.label)).join(', ')}</div>` : ''}
         ${ts.length ? `<span class="st" style="color:${done ? 'var(--good)' : late ? 'var(--bad)' : 'var(--muted)'}">${done ? '✓' : late ? '!' : part ? '◐' : ''}</span>` : ''}</div>`;
     }
     h += '</div></div>';
@@ -375,6 +390,7 @@ function courseSections(c) {
   return t;
 }
 function vCourse(cid, sec) {
+  if (cid === 'other') return vExams();
   const c = CBY[cid]; if (!c) return vDashboard();
   const s = courseStats(cid), K = CONTENT[cid] || {};
   const secs = courseSections(c); sec = secs.some(x => x[0] === sec) ? sec : 'course';
@@ -691,7 +707,7 @@ function vMistakes(only) {
 }
 function vExams() {
   const now = new Date();
-  page('exams', `<h1>Exams</h1><div class="grid g2">${exams().map(e => { const s = courseStats(e.c.id); return `<div class="card course-card" style="--c:${e.c.color}">
+  page('exams', `<h1>Exams</h1>${eventsCard()}<div class="grid g2">${exams().map(e => { const s = courseStats(e.c.id); return `<div class="card course-card" style="--c:${e.c.color}">
     <div class="row between"><b>${esc(e.c.name)}</b><span class="pill ${e.t - now < 7 * 864e5 ? 'bad' : ''}">in ${countdownStr(e.t - now)}</span></div>
     <div class="small muted">${fmtDate(e.c.exam.slice(0, 10), {weekday:'long', day:'numeric', month:'long', year:'numeric'})} · ${e.c.exam.slice(11)}</div>
     <div style="margin-top:10px">${readiness(e.c.id)}</div></div>`; }).join('')}
@@ -700,7 +716,7 @@ function vExams() {
 function vLibrary() { page('lib', `<div class="card md">${md(META.inventory)}</div>`); }
 function vBackup() {
   const snaps = lsKeys().filter(k => k.startsWith('fep_snap_')).sort().reverse();
-  page('bak', `<h1>Backup & restore</h1><div class="card"><p>Your progress is saved automatically in this browser (and a daily snapshot is kept for 7 days). Browsers can still lose it if you clear site data, so <b>export a backup file regularly</b> (e.g. weekly) and keep it in this folder.</p>
+  page('bak', `<h1>Reminders & backup</h1>${remindersCard()}<h2>Backup & restore</h2><div class="card"><p>Your progress is saved automatically in this browser (and a daily snapshot is kept for 7 days). Browsers can still lose it if you clear site data, so <b>export a backup file regularly</b> (e.g. weekly) and keep it in this folder.</p>
     <div class="row"><button class="primary" id="exp">Export progress (.json)</button><button id="cpy">Copy backup text</button><label class="row"><input type="file" id="imp" accept=".json"></label></div>
     <p class="small muted">On a phone, use <b>Copy backup text</b> and paste it into a note. To restore, paste the text below.</p>
     <textarea id="bakTxt" placeholder="Backup text appears here, or paste a backup to restore it"></textarea>
@@ -708,6 +724,7 @@ function vBackup() {
     <h3>Daily snapshots in this browser</h3>${snaps.map(k => `<div class="row"><span>${k.slice(9)}</span><button data-snap="${k}">Restore</button></div>`).join('') || '<p class="muted">None yet.</p>'}
     <h3>Theme</h3><div class="row"><button data-th="light">Light</button><button data-th="dark">Dark</button><button data-th="">System</button></div>
     <h3 style="color:var(--bad)">Reset</h3><button id="reset">Erase all progress…</button></div>`);
+  bindReminders();
   $('#exp').onclick = () => { const b = new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `exam-prep-progress-${todayISO()}.json`; a.click(); $('#bakTxt').value = JSON.stringify(S); toast('If no file downloaded, copy the backup text from the box below'); };
   $('#cpy').onclick = () => { const t = JSON.stringify(S); $('#bakTxt').value = t; const sel = () => { $('#bakTxt').select(); toast('Backup text selected: copy it'); };
     try { navigator.clipboard.writeText(t).then(() => toast('Backup copied'), sel); } catch (e) { sel(); } };
@@ -717,6 +734,54 @@ function vBackup() {
   document.querySelectorAll('[data-snap]').forEach(b => b.onclick = () => ask('Restore this snapshot?', {ok: 'Restore'}).then(ok => { if (ok) { S = JSON.parse(localStorage.getItem(b.dataset.snap)); save(); toast('Restored'); } }));
   document.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { try { localStorage.setItem('fep_theme', b.dataset.th); } catch (e) {} applyTheme(); });
   $('#reset').onclick = () => ask('Erase ALL progress? Export a backup first.', {ok: 'Erase'}).then(ok => ok && ask('Really erase everything? This cannot be undone.', {ok: 'Erase everything'})).then(ok => { if (ok) { S = blank(); save(); toast('Progress erased'); } });
+}
+/* ---------------- push reminders (sent by the GitHub scheduled task, see reminders/send.py) ---------------- */
+const VAPID_PUBLIC = 'BAZrDoDjPo6RshcT3KmmnalsN491caAoHcx6QfgHvGnh2hT10SPCdVTgQwPD6pUODy7idFMFkFJANidfbTbIDVA';
+function pushInfo() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const framed = window.top !== window.self;
+  const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+  const ok = !framed && secure && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  return {ios, standalone, framed, secure, ok};
+}
+function remindersCard() {
+  const i = pushInfo(); let saved = ''; try { saved = localStorage.getItem('fep_push_sub') || ''; } catch (e) {}
+  let body;
+  if (i.framed || !i.secure) body = `<p>Reminders only work on your own website address (GitHub Pages), not inside this preview. Open the website, then come back to this page.</p>`;
+  else if (i.ios && !i.standalone) body = `<p><b>On iPhone:</b> first add this website to your home screen (Safari → Share → <b>Add to Home Screen</b>), open it from the new icon, then come back to this page and tap the button.</p>`;
+  else if (!i.ok) body = `<p>This browser does not support notifications. On a computer use Safari or Chrome; on iPhone use the home-screen icon (iOS 16.4 or newer).</p>`;
+  else body = `<p>You'll get a reminder of the day's tasks at <b>17:45 on weekdays</b> and <b>8:45 at weekends</b>, exam countdowns (7, 3 and 1 day before), and a good-luck message at 7:00 on exam days.</p>
+    <div class="row"><button class="primary" id="pushOn">Turn on reminders on this device</button><button id="pushTest">Send a test notification</button></div>
+    <div id="pushOut" ${saved ? '' : 'hidden'}><p class="small" style="margin-top:12px"><b>Last step:</b> copy this device code and add it to GitHub (see the setup guide). Each device has its own code.</p>
+    <textarea id="pushSub" readonly>${esc(saved)}</textarea><div class="row"><button id="pushCopy">Copy device code</button></div></div>`;
+  return `<div class="card"><h3 style="margin-top:0">🔔 Phone & computer reminders</h3>${body}</div>`;
+}
+function b64uToBytes(s) { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function swReg() { const r = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; return r; }
+function bindReminders() {
+  const on = $('#pushOn'); if (!on) return;
+  on.onclick = async () => {
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') return toast('Notifications are blocked: allow them in the browser or phone settings');
+      const reg = await swReg();
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uToBytes(VAPID_PUBLIC)});
+      const code = JSON.stringify(sub.toJSON());
+      try { localStorage.setItem('fep_push_sub', code); } catch (e) {}
+      $('#pushSub').value = code; $('#pushOut').hidden = false; toast('Reminders allowed on this device');
+    } catch (e) { toast('Could not turn on reminders: ' + e.message); }
+  };
+  $('#pushTest').onclick = async () => {
+    try {
+      if (Notification.permission !== 'granted') return toast('Tap "Turn on reminders" first');
+      const reg = await swReg();
+      await reg.showNotification('Final Exam Prep', {body: 'Notifications work on this device ✅', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png'});
+    } catch (e) { toast('Test failed: ' + e.message); }
+  };
+  $('#pushCopy').onclick = () => { const t = $('#pushSub'); const sel = () => { t.select(); toast('Code selected: copy it'); };
+    try { navigator.clipboard.writeText(t.value).then(() => toast('Device code copied'), sel); } catch (e) { sel(); } };
 }
 function applyTheme() { let t = ''; try { t = localStorage.getItem('fep_theme') || ''; } catch (e) {} if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
 

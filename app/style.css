@@ -146,3 +146,9 @@ main,.card{min-width:0}
   button{padding:10px 14px}
   .toast{bottom:calc(20px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 32px)}
 }
+
+/* assessments during the term (orals, CC1) */
+.evlist{display:grid;gap:8px;margin-top:10px}
+.ev{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cal .d.event{border-color:var(--warn)}
+.cal .d .ex.evx{color:var(--warn)}
